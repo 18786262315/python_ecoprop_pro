@@ -3,6 +3,7 @@
 # 配置项目参数
 PROJECT_DIR="$HOME/ecoprop_py/python_ecoprop_pro"
 GIT_REPO="https://github.com/18786262315/python_ecoprop_pro.git"
+GIT_BRANCH="main"
 LOG_DIR="$PROJECT_DIR/logs"
 LOG_FILE="$LOG_DIR/log.txt"
 PORT=7777
@@ -39,11 +40,29 @@ else
         fi
         cd "$PROJECT_DIR" || exit 1
     else
-        echo "拉取最新代码..."
-        git pull
-        if [ $? -ne 0 ]; then
-            echo "拉取代码失败，继续使用现有代码部署"
+        echo "强制同步最新代码..."
+        BACKUP_DIR="$LOG_DIR/deploy_backups"
+        mkdir -p "$BACKUP_DIR"
+        TIMESTAMP=$(date +%Y%m%d-%H%M%S)
+
+        # 强制重置会覆盖本地修改，重置前保留一份补丁用于恢复。
+        if ! git diff --quiet HEAD --; then
+            BACKUP_FILE="$BACKUP_DIR/local-$TIMESTAMP.patch"
+            git diff HEAD -- > "$BACKUP_FILE"
+            echo "本地修改已备份到: $BACKUP_FILE"
         fi
+
+        if ! git fetch origin "$GIT_BRANCH"; then
+            echo "拉取远程代码失败，停止部署"
+            exit 1
+        fi
+
+        if ! git reset --hard "origin/$GIT_BRANCH"; then
+            echo "强制更新代码失败，停止部署"
+            exit 1
+        fi
+
+        echo "当前代码版本: $(git log -1 --oneline)"
     fi
 fi
 
@@ -109,4 +128,3 @@ else
 fi
 
 echo "===== 部署完成: $(date) ====="
-    
