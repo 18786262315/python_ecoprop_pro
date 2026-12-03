@@ -1,9 +1,11 @@
 
 import re,os
+import tempfile
 from docx import Document
 from docx.shared import Inches,RGBColor
 from docx.text.paragraph import Paragraph
 from urllib import parse
+from urllib.request import urlopen
 from abc import ABC, abstractmethod
 from comm.logger import logger
 from typing import Dict, List, Optional,Callable,Any
@@ -15,6 +17,8 @@ from config import Config
 
 class TemplateLoopProcessor:
     """支持列表循环填充和缺失字段处理的模板处理器"""
+
+    WHITE_TEXT_PREFIXES = ("{{Sign", "{{ck", "{{rd")
     
     def __init__(self, 
                  placeholder_pattern: str = r'{{\s*(\w+)\s*}}',
@@ -24,6 +28,7 @@ class TemplateLoopProcessor:
         """初始化处理器"""
         self.placeholder_pattern = re.compile(placeholder_pattern)
         self.image_placeholder = re.compile(image_placeholder) # 图片占位符: {{image:field}}
+        self.legacy_image_placeholder = re.compile(r'{{\s*(img\d+)\s*}}')
         self.loop_start_pattern = re.compile(loop_start_pattern)
         self.loop_end_pattern = re.compile(loop_end_pattern)
         self.missing_handler = None  # 缺失字段处理器
@@ -52,7 +57,20 @@ class TemplateLoopProcessor:
             
             # 处理存在的字段
             if field in data:
-                return str(data[field])
+                value = data[field]
+                if field == "buyerList" and isinstance(value, list):
+                    lines = []
+                    for item in value:
+                        if isinstance(item, dict):
+                            number = str(item.get("num", "")).strip()
+                            name = str(
+                                item.get("buyerName", item.get("name", ""))
+                            ).strip()
+                            lines.append(" ".join(part for part in (number, name) if part))
+                        else:
+                            lines.append(str(item))
+                    return "\n".join(lines)
+                return str(value)
             
             # 处理缺失的字段
             handler = self.missing_handler or self._default_missing_handler
@@ -85,6 +103,24 @@ class TemplateLoopProcessor:
             picture = run.add_picture(image_path)
         # 图片居中对齐
         # paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
+
+    def _get_local_image_path(self, image_source: str) -> tuple[str, Optional[str]]:
+        """返回可插入的本地图片路径；网络图片会先下载到临时文件。"""
+        if not image_source.lower().startswith(("http://", "https://")):
+            return image_source, None
+
+        suffix = os.path.splitext(parse.urlparse(image_source).path)[1] or ".png"
+        fd, temp_path = tempfile.mkstemp(prefix="docx_image_", suffix=suffix)
+        os.close(fd)
+        try:
+            with urlopen(image_source, timeout=15) as response:
+                with open(temp_path, "wb") as output:
+                    output.write(response.read())
+        except Exception:
+            if os.path.exists(temp_path):
+                os.remove(temp_path)
+            raise
+        return temp_path, temp_path
 
     def _process_loop(self, text: str, data: Dict[str, Any], 
                      exclude_fields: List[str] = []) -> str:
@@ -134,49 +170,15 @@ class TemplateLoopProcessor:
         # 递归处理可能存在的嵌套循环
         return self._process_loop(new_text, data, exclude_fields)
 
-    # 处理白色文本填充
-    def _process_white_text(self, paragraph, data: Dict[str, Any], 
-                     exclude_fields: List[str] = []) :
-        
-        # 定义目标标签常量
-        TARGET_TAGS = ("{{Sign", "{{ck", "{{rd")
-        if not any(tag in paragraph.text for tag in TARGET_TAGS):
-            return ''
-        def clear_cell(cell):
-            # 遍历单元格内的所有段落
-            for para in cell.paragraphs:
-                # 清空段落内容（保留段落对象）
-                para.clear()
-
-        def is_table_paragraph(paragraph) -> bool:
-            """检查段落的父级是否为表格单元格"""
-            return paragraph._parent.__class__.__name__ == "_Cell"
-        
-    
-        logger.info(f"需要转白色的文本段落 =====>{paragraph.text}")
-        # 使用正则表达式拆分段落内容
-        parts = re.split(r'(\{\{.*?\}\})', paragraph.text)
-        # 清空原有段落内容
-        if is_table_paragraph(paragraph):  # 判断是否为表格内的段落
-            clear_cell(paragraph)  # 清除表格内容
-            current_para = paragraph.paragraphs[0]  # 关键：获取段落对象
-        else:
-            # 普通段落直接清空
-            paragraph.clear()
-            current_para = paragraph  # 当前段落就是操作对象
-        
-        # 遍历拆分后的部分，分别处理
-        for part in parts:
-            if not part:  # 跳过空字符串
+    def _write_paragraph_text(self, paragraph, text: str) -> None:
+        """重写段落文本，并将特殊标签保留为白色。"""
+        paragraph.clear()
+        for part in re.split(r'(\{\{.*?\}\})', text):
+            if not part:
                 continue
-            
-            # 判断内容开头
-            if part.startswith(("{{Sign", "{{ck", "{{rd")):
-                run = current_para.add_run(part)  # 正确：用段落对象调用add_run
-                run.font.color.rgb = RGBColor(255, 255, 255)  # 白色
-            # 其他内容保持默认样式
-            else:
-                current_para.add_run(part)  # 同样用段落对象
+            run = paragraph.add_run(part)
+            if part.startswith(self.WHITE_TEXT_PREFIXES):
+                run.font.color.rgb = RGBColor(255, 255, 255)
 
     def process(self, paragraph, data: Dict[str, Any], 
                exclude_fields: Optional[List[str]] = [],
@@ -190,12 +192,30 @@ class TemplateLoopProcessor:
         :return: 处理后的文本
         """
         original_text = paragraph.text
-        # 先处理图片
-        if self.image_placeholder.search(original_text):
+
+        # 没有需要处理的占位符时直接返回，避免 paragraph.text 赋值清空
+        # 段落在图片或特殊格式后续处理中依赖的 runs。
+        has_white_text = any(
+            tag in original_text for tag in self.WHITE_TEXT_PREFIXES
+        )
+        if not (
+            self.image_placeholder.search(original_text)
+            or self.placeholder_pattern.search(original_text)
+            or self.loop_start_pattern.search(original_text)
+            or has_white_text
+        ):
+            return original_text
+
+        # 先处理图片，兼容 {{image:field}} 和旧模板中的 {{img1}} 写法。
+        image_matches = [
+            *self.image_placeholder.finditer(original_text),
+            *self.legacy_image_placeholder.finditer(original_text),
+        ]
+        if image_matches:
             # logger.info(f'开始图片填充 ====>>>>{original_text}')
 
             # 优先处理图片占位符
-            for match in self.image_placeholder.finditer(original_text):
+            for match in image_matches:
                 field = match.group(1)
                 original = match.group(0)
                 
@@ -205,11 +225,18 @@ class TemplateLoopProcessor:
 
                 # 填充参数是否包含图片key
                 if field in data:
+                    temp_image_path = None
                     try:
-                        self._insert_image(paragraph, data[field], width=6)  # 图片宽度4英寸
+                        image_path, temp_image_path = self._get_local_image_path(
+                            str(data[field])
+                        )
+                        self._insert_image(paragraph, image_path, width=6)
                     except Exception as e:
                         handler = self.missing_handler or self._default_missing_handler
                         paragraph.text  = original_text.replace(original, handler(field, f"[图片错误: {str(e)}]"))
+                    finally:
+                        if temp_image_path and os.path.exists(temp_image_path):
+                            os.remove(temp_image_path)
                 else:
                     handler = self.missing_handler or self._default_missing_handler
                     paragraph.text  = original_text.replace(original, handler(field, original))
@@ -228,7 +255,10 @@ class TemplateLoopProcessor:
         # 先处理所有循环块
         processed_text = self._process_loop(text, data, exclude_fields)
         # 再处理剩余的普通占位符
-        paragraph.text  = self._process_placeholders(processed_text, data, exclude_fields)
+        processed_text = self._process_placeholders(
+            processed_text, data, exclude_fields
+        )
+        self._write_paragraph_text(paragraph, processed_text)
         # logger.info(f'内容填充完成 ====>>>>{paragraph.text}')
         # 恢复原始处理器
         if missing_handler:
@@ -354,11 +384,15 @@ class WordTemplateFiller(TemplateFiller):
         except ImportError:
             raise Exception("请安装 docx2pdf 库: pip install docx2pdf")
         except Exception as e:
-            logger.error(e)
-            raise Exception(f"转换为PDF失败: {str(e)}")
+            # docx2pdf 在 Windows 上可能已经完成转换，随后关闭 Word COM
+            # 时才抛出连接异常。只有目标 PDF 未生成时才判定转换失败。
+            if os.path.isfile(output_path) and os.path.getsize(output_path) > 0:
+                logger.warning(f"PDF 已生成，但关闭 Word 时发生异常: {e}")
+            else:
+                logger.error(e)
+                raise Exception(f"转换为PDF失败: {str(e)}")
         finally:
             # 删除临时文件
-            import os
             if os.path.exists(temp_word_path):
                 logger.info(f'删除临时文件 ====>>>>{temp_word_path}')
                 os.remove(temp_word_path)

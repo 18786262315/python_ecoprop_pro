@@ -26,7 +26,7 @@ def word_to_pdf( Data: Person):
     word_filler.fill(Data.data, Data.excluded_fields)
     word_filler.save_pdf(Data.doc_path)
     logger.info("Word模板填充完成")
-    return {"code": 200, "msg": "Word模板填充完成", "data": Data.doc_path}
+    return {"code": 200, "msg": "Word模板填充完成,并成功转换PDF", "data": Data.doc_path}
 
 
 @router.post("/word_to_word")

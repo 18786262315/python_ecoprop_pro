@@ -1,0 +1,143 @@
+[
+  {
+    "name": "basic_string_fields",
+    "tmp_path": "temp/tmp.docx",
+    "doc_path": "temp/test_01_basic.pdf",
+    "excluded_fields": [],
+    "data": {
+      "signDate": "03 December 2026",
+      "buyerList": "1. ZHANG SAN\n2. LI SI",
+      "unitName": "#01-01",
+      "buyerName1": "ZHANG SAN",
+      "buyerName2": "LI SI",
+      "nricPassport1": "S1234567A",
+      "nricPassport2": "S7654321B",
+      "img1": "file/test1.jpg",
+      "img2": "file/test1.jpg"
+    }
+  },
+  {
+    "name": "buyer_list_array",
+    "tmp_path": "temp/tmp.docx",
+    "doc_path": "temp/test_02_buyer_list_array.pdf",
+    "excluded_fields": [],
+    "data": {
+      "signDate": "03 December 2026",
+      "buyerList": [
+        {
+          "num": "1.",
+          "buyerName": "ALICE TAN"
+        },
+        {
+          "num": "2.",
+          "buyerName": "BENJAMIN LEE"
+        },
+        {
+          "num": "3.",
+          "buyerName": "CHLOE NG"
+        }
+      ],
+      "unitName": "#08-18",
+      "buyerName1": "ALICE TAN",
+      "buyerName2": "BENJAMIN LEE",
+      "nricPassport1": "S2233445A",
+      "nricPassport2": "T5566778B",
+      "img1": "file/test1.jpg",
+      "img2": "file/test1.jpg"
+    }
+  },
+  {
+    "name": "chinese_and_special_characters",
+    "tmp_path": "temp/tmp.docx",
+    "doc_path": "temp/test_03_chinese.pdf",
+    "excluded_fields": [],
+    "data": {
+      "signDate": "2026年12月3日",
+      "buyerList": [
+        {
+          "num": "1.",
+          "buyerName": "张三"
+        },
+        {
+          "num": "2.",
+          "buyerName": "李四"
+        }
+      ],
+      "unitName": "#12-34",
+      "buyerName1": "张三",
+      "buyerName2": "李四",
+      "nricPassport1": "S9876543C",
+      "nricPassport2": "S8765432D",
+      "img1": "file/test1.jpg",
+      "img2": "file/test1.jpg"
+    }
+  },
+  {
+    "name": "excluded_buyer_fields",
+    "tmp_path": "temp/tmp.docx",
+    "doc_path": "temp/test_04_excluded.pdf",
+    "excluded_fields": [
+      "buyerName2",
+      "nricPassport2"
+    ],
+    "data": {
+      "signDate": "05 December 2026",
+      "buyerList": [
+        {
+          "num": "1.",
+          "buyerName": "DANIEL WONG"
+        },
+        {
+          "num": "2.",
+          "buyerName": "ELIZABETH CHAN"
+        }
+      ],
+      "unitName": "#20-08",
+      "buyerName1": "DANIEL WONG",
+      "buyerName2": "ELIZABETH CHAN",
+      "nricPassport1": "S1122334E",
+      "nricPassport2": "S9988776F",
+      "img1": "file/test1.jpg",
+      "img2": "file/test1.jpg"
+    }
+  },
+  {
+    "name": "partial_data_with_missing_fields",
+    "tmp_path": "temp/tmp.docx",
+    "doc_path": "temp/test_05_partial.pdf",
+    "excluded_fields": [],
+    "data": {
+      "signDate": "07 December 2026",
+      "buyerList": "1. TEST BUYER",
+      "unitName": "#03-05",
+      "buyerName1": "TEST BUYER",
+      "img1": "file/test1.jpg"
+    }
+  },
+  {
+    "name": "long_unicode_values",
+    "tmp_path": "temp/tmp.docx",
+    "doc_path": "temp/test_06_long_values.pdf",
+    "excluded_fields": [],
+    "data": {
+      "signDate": "08 December 2026",
+      "buyerList": [
+        {
+          "num": "1.",
+          "buyerName": "MOHAMMAD IRFAN BIN ABDULLAH"
+        },
+        {
+          "num": "2.",
+          "buyerName": "NUR AISYAH BINTE MOHAMMAD"
+        }
+      ],
+      "unitName": "#31-88",
+      "buyerName1": "MOHAMMAD IRFAN BIN ABDULLAH",
+      "buyerName2": "NUR AISYAH BINTE MOHAMMAD",
+      "nricPassport1": "P1234567G",
+      "nricPassport2": "P7654321H",
+      "img1": "file/test1.jpg",
+      "img2": "file/test1.jpg"
+    }
+  }
+]
