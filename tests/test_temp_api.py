@@ -100,7 +100,7 @@ def test_word_to_pdf_fills_document_and_saves_pdf(monkeypatch):
     assert response.status_code == 200
     assert response.json() == {
         "code": 200,
-        "msg": "Word模板填充完成",
+        "msg": "Word模板填充完成,并成功转换PDF",
         "data": "output.pdf",
     }
     FakeWordTemplateFiller.fill.assert_called_once_with(

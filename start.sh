@@ -9,6 +9,7 @@ LOG_FILE="$LOG_DIR/log.txt"
 PORT=7777
 PYTHON_VENV="venv"
 PYTHON_PACKAGE="python3.12-venv"
+LIBREOFFICE_PACKAGE="libreoffice-writer"
 
 # 确保日志目录存在
 mkdir -p "$LOG_DIR"
@@ -85,6 +86,19 @@ if ! dpkg -s "$PYTHON_PACKAGE" >/dev/null 2>&1; then
     fi
 else
     echo "$PYTHON_PACKAGE已安装，跳过安装步骤"
+fi
+
+# Word 转 PDF 依赖 LibreOffice 无界面转换
+if ! command -v soffice >/dev/null 2>&1 && ! command -v libreoffice >/dev/null 2>&1; then
+    echo "未找到 LibreOffice，开始安装..."
+    sudo apt update -y
+    sudo apt install -y "$LIBREOFFICE_PACKAGE"
+    if ! command -v soffice >/dev/null 2>&1 && ! command -v libreoffice >/dev/null 2>&1; then
+        echo "LibreOffice 安装失败，请手动检查"
+        exit 1
+    fi
+else
+    echo "LibreOffice 已安装，跳过安装步骤"
 fi
 
 # 检查虚拟环境是否存在，不存在则创建

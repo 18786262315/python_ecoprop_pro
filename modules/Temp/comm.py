@@ -1,5 +1,8 @@
 
 import re,os
+import shutil
+import subprocess
+import sys
 import tempfile
 from docx import Document
 from docx.shared import Inches,RGBColor
@@ -7,6 +10,7 @@ from docx.text.paragraph import Paragraph
 from urllib import parse
 from urllib.request import urlopen
 from abc import ABC, abstractmethod
+from pathlib import Path
 from comm.logger import logger
 from typing import Dict, List, Optional,Callable,Any
 from PIL import Image
@@ -365,6 +369,66 @@ class WordTemplateFiller(TemplateFiller):
             raise Exception("模板未加载或未填充数据")
         
         self.document.save(output_path)
+
+    @staticmethod
+    def _find_soffice() -> Optional[str]:
+        """查找 LibreOffice 可执行文件。"""
+        configured = os.getenv("LIBREOFFICE_PATH")
+        if configured and os.path.isfile(configured):
+            return configured
+
+        for executable in ("soffice", "libreoffice"):
+            path = shutil.which(executable)
+            if path:
+                return path
+        return None
+
+    def _convert_with_libreoffice(
+        self, word_path: str, output_path: str
+    ) -> None:
+        """使用 LibreOffice 无界面模式将 Word 转换为 PDF。"""
+        soffice = self._find_soffice()
+        if not soffice:
+            raise Exception(
+                "未找到 LibreOffice，请安装 libreoffice-writer，"
+                "或通过 LIBREOFFICE_PATH 配置 soffice 路径"
+            )
+
+        output_parent = os.path.dirname(os.path.abspath(output_path))
+        os.makedirs(output_parent, exist_ok=True)
+
+        with tempfile.TemporaryDirectory(prefix="word_to_pdf_") as temp_dir:
+            profile_dir = os.path.join(temp_dir, "profile")
+            os.makedirs(profile_dir, exist_ok=True)
+            result = subprocess.run(
+                [
+                    soffice,
+                    f"-env:UserInstallation={Path(profile_dir).as_uri()}",
+                    "--headless",
+                    "--nologo",
+                    "--nofirststartwizard",
+                    "--norestore",
+                    "--convert-to",
+                    "pdf",
+                    "--outdir",
+                    temp_dir,
+                    word_path,
+                ],
+                capture_output=True,
+                text=True,
+                timeout=120,
+            )
+
+            generated_pdf = os.path.join(
+                temp_dir,
+                f"{os.path.splitext(os.path.basename(word_path))[0]}.pdf",
+            )
+            if result.returncode != 0 or not os.path.isfile(generated_pdf):
+                details = (result.stderr or result.stdout or "").strip()
+                raise Exception(f"LibreOffice 转换失败: {details}")
+
+            shutil.move(generated_pdf, output_path)
+
     def save_pdf(self, output_path: str) -> None:
         """
         保存填充后的Word文档为PDF格式
@@ -378,11 +442,18 @@ class WordTemplateFiller(TemplateFiller):
         
         try:
             self.document.save(temp_word_path) # 保存为临时 Word 文件
-            # 使用 docx2pdf 转换为 PDF
-            from docx2pdf import convert
-            convert(temp_word_path, output_path)
+            if os.name == "nt" or sys.platform == "darwin":
+                # Windows/macOS 使用已安装的 Microsoft Word。
+                from docx2pdf import convert
+                convert(temp_word_path, output_path)
+            else:
+                # Linux 部署环境没有 Word COM，使用 LibreOffice。
+                self._convert_with_libreoffice(temp_word_path, output_path)
         except ImportError:
-            raise Exception("请安装 docx2pdf 库: pip install docx2pdf")
+            raise Exception(
+                "当前系统需要 docx2pdf 和 Microsoft Word，"
+                "请安装对应依赖"
+            )
         except Exception as e:
             # docx2pdf 在 Windows 上可能已经完成转换，随后关闭 Word COM
             # 时才抛出连接异常。只有目标 PDF 未生成时才判定转换失败。
