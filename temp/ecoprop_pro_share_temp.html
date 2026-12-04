@@ -278,7 +278,7 @@
     <div class="map-right-content"
     style="
     float: right;
-    background-image: url('{{imgpath}}{{proInfo.snapshotLogo + '?quality=50' | urlencode}}');
+    background-image: url('{{imgpath}}{{proInfo.snapshotLogo | urlencode}}?quality=50');
     background-size: cover;
     background-repeat: no-repeat;
     background-position: 50%;
@@ -306,7 +306,7 @@
     <div class="content-title-line"></div>
     <div class="gallery-img-list">
       {% for pro_img in media_list.img %}
-      <img class="Image-Data" style="object-fit: cover;" src="{{imgpath}}{{pro_img.url + '?quality=50' | urlencode}}" alt="">
+      <img class="Image-Data" style="object-fit: cover;" src="{{imgpath}}{{pro_img.url | urlencode}}?quality=50" alt="">
       <!-- <div class="Image-Data" style="background-size: 100% 100%;background-image: url('{{imgpath}}{{pro_img.url | urlencode}}');"></div> -->
       {% if loop.index0 != 0 and loop.index % 12 == 0 %}
       <div style="page-break-after: always;color: white;">.</div>
