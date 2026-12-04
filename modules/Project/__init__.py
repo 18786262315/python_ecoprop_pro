@@ -1,6 +1,9 @@
 
 # import imp
 import jinja2,pdfkit,base64,time,re,os,requests,json,datetime
+import shutil
+import tempfile
+from pathlib import Path
 
 from docx import Document
 from docx.shared import Inches,RGBColor
@@ -2190,11 +2193,25 @@ def Make_Signature_Files(p: Person):
         logger.info("WORD 生成完成 ====>>>>>{0}".format(p.filepath))
 
         # # Word 转 PDF ==》 临时解决方案，java 那边的转换工具使用有问题
-        # pdf_file = convert_word_to_pdf(p.filepath)
-        # # 返回结果调整
-        # return { 'code':'0', 'msg':'succeed', "datas":pdf_file } 
-    
-        return { 'code':'0', 'msg':'succeed', "datas":p.filepath }
+        pdf_file = convert_word_to_pdf(p.filepath)
+        if not pdf_file:
+            return {
+                "code": "-1",
+                "msg": "Word 转 PDF 失败",
+                "datas": p.filepath, # 适配旧逻辑
+                "data": {
+                    "docx": p.filepath,
+                    "pdf": None,
+                },
+            }
+        return { 'code':'0',
+                'msg':'succeed',
+                "datas": p.filepath, # 适配旧逻辑
+                "data":{
+                    "docx":p.filepath,
+                    "pdf":pdf_file
+                    }
+                }
     
     except BaseException as e:
         logger.info("WORD 生成失败 ====>>>>>{0}".format(e))
@@ -2210,41 +2227,67 @@ def convert_word_to_pdf(input_path, output_dir=None):
     :param output_dir: 输出PDF目录，默认与输入文件同目录
     :return: 转换后的PDF路径，失败则返回None
     """
-    # 检查输入文件是否存在
-    if not os.path.exists(input_path):
-        logger.info(f"错误：文件不存在 - {input_path}")
+    if not input_path or not os.path.isfile(input_path):
+        logger.error(f"错误：文件不存在 - {input_path}")
         return None
-    
-    # 确定输出目录
-    if output_dir is None:
-        output_dir = os.path.dirname(input_path)
-    os.makedirs(output_dir, exist_ok=True)  # 确保输出目录存在
-    
-    # 构建输出PDF路径（与输入文件同名）
+
+    input_path = os.path.abspath(input_path)
+    output_dir = os.path.abspath(
+        output_dir if output_dir is not None else os.path.dirname(input_path)
+    )
+    os.makedirs(output_dir, exist_ok=True)
+
     file_name = os.path.splitext(os.path.basename(input_path))[0]
     output_path = os.path.join(output_dir, f"{file_name}.pdf")
-    
-    # 构建LibreOffice命令
-    # 使用--headless无界面模式，--convert-to指定格式，--outdir指定输出目录
-    cmd = [
-        "soffice",
-        "--headless",
-        "--convert-to", "pdf",
-        "--outdir", output_dir,
-        input_path
-    ]
-    
+
+    soffice = os.getenv("LIBREOFFICE_PATH")
+    if not soffice or not os.path.isfile(soffice):
+        soffice = shutil.which("soffice") or shutil.which("libreoffice")
+    if not soffice:
+        logger.error("转换失败：未找到 LibreOffice，请安装或配置 LIBREOFFICE_PATH")
+        return None
+
     try:
-        # 执行命令
-        result = subprocess.run(
-            cmd,
-            check=True,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True
-        )
-        logger.info(f"转换成功：{output_path}")
-        return output_path
-    except subprocess.CalledProcessError as e:
-        logger.error(f"转换失败：{e.stderr}")
+        with tempfile.TemporaryDirectory(prefix="word_to_pdf_") as temp_dir:
+            profile_dir = os.path.join(temp_dir, "profile")
+            os.makedirs(profile_dir, exist_ok=True)
+            env = os.environ.copy()
+            env["HOME"] = profile_dir
+
+            result = subprocess.run(
+                [
+                    soffice,
+                    f"-env:UserInstallation={Path(profile_dir).as_uri()}",
+                    "--headless",
+                    "--nologo",
+                    "--nofirststartwizard",
+                    "--norestore",
+                    "--convert-to",
+                    "pdf",
+                    "--outdir",
+                    temp_dir,
+                    input_path,
+                ],
+                capture_output=True,
+                text=True,
+                timeout=120,
+                env=env,
+            )
+
+            generated_pdf = os.path.join(temp_dir, f"{file_name}.pdf")
+            output_valid = (
+                result.returncode == 0
+                and os.path.isfile(generated_pdf)
+                and os.path.getsize(generated_pdf) > 0
+            )
+            if not output_valid:
+                details = (result.stderr or result.stdout or "").strip()
+                logger.error(f"转换失败：{details or 'LibreOffice 未生成 PDF'}")
+                return None
+
+            os.replace(generated_pdf, output_path)
+            logger.info(f"转换成功：{output_path}")
+            return output_path
+    except (OSError, subprocess.TimeoutExpired) as e:
+        logger.error(f"转换失败：{e}")
         return None
