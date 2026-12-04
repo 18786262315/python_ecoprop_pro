@@ -90,10 +90,10 @@ class Config:
     # 服务迁移到新服务器测试 ===============================================================================
     envs = "release" # 发布
     imgpath = 'https://img.singmap.com' # oss 图片
-    host_imgpath = 'http://api.singmap.com' # 服务所在的本地图片 /upload 地址 
+    host_imgpath = 'https://api.singmap.com' # 服务所在的本地图片 /upload 地址
 
     # API_IP = 'http://127.0.0.1:9998' #API
-    API_IP = 'http://api.singmap.com' #API
+    API_IP = 'https://api.singmap.com' #API
 
     # ReLoSG 项目API地址
     ReLoSG_HOST = "http://192.168.0.145:4501" 

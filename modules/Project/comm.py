@@ -66,36 +66,43 @@ class getAPI(): # 网络请求
         params['timestamp'] = int(time.time()* 1000)
         params['signature'] = self.setmd5(params,item)
         logger.info('signature======={},{}'.format(path,params))
-        res = requests.get(path,params=params)
-        value = json.loads(res.text)
-        logger.info('requests data=======>{0}'.format(value['datas']))
-        if int(value['code']) == 0:
-            # eval(re.sub('None','\'\'',str(value['datas']))) # 去除None值
-            if item == 'ReLoSG':
-                # logger.info('data=======>{0}'.format(value['data']))
-                return value['data']
-            else:
-                # logger.info('data=======>{0}'.format(value['datas']))
-                return value['datas']
-        else:
-            raise HTTPException(status_code=404, detail="参数错误")
+        res = requests.get(path, params=params, timeout=30)
+        res.raise_for_status()
+        value = res.json()
+        logger.info('requests data=======>{0}'.format(value))
+        if str(value.get('code')) != '0':
+            raise HTTPException(
+                status_code=404,
+                detail=value.get('msg') or '参数错误',
+            )
+
+        data_key = 'data' if item == 'ReLoSG' else 'datas'
+        if data_key not in value:
+            raise HTTPException(
+                status_code=502,
+                detail=f"上游响应缺少 {data_key} 字段",
+            )
+        return value[data_key]
         
     def requsetAPI_POST(self,path,params,item='EcoProp'):
         params['signature'] = self.setmd5(params,item)
-        # print('==========>',params)
-        res = requests.post(path,data=params)
-        value = json.loads(res.text)
-        logger.info('requests data=======>{0}'.format(value['datas']))
-        # print(value)
-        if int(value['code']) == 0:
-            if item == 'ReLoSG':
-                # logger.info('data=======>{0}'.format(value['data']))
-                return value['data']
-            else:
-                # logger.info('data=======>{0}'.format(value['datas']))
-                return value['datas']
-        else:
-            raise HTTPException(status_code=404, detail="参数错误")
+        res = requests.post(path, data=params, timeout=30)
+        res.raise_for_status()
+        value = res.json()
+        logger.info('requests data=======>{0}'.format(value))
+        if str(value.get('code')) != '0':
+            raise HTTPException(
+                status_code=404,
+                detail=value.get('msg') or '参数错误',
+            )
+
+        data_key = 'data' if item == 'ReLoSG' else 'datas'
+        if data_key not in value:
+            raise HTTPException(
+                status_code=502,
+                detail=f"上游响应缺少 {data_key} 字段",
+            )
+        return value[data_key]
 
 
 
